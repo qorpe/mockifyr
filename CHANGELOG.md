@@ -68,7 +68,7 @@ semantic versioning as described in [VERSIONING.md](VERSIONING.md).
   therefore send more with a token than with its key. A tenant's own `--tenant-allow-origin` list did not
   apply to its token's browser requests, and the host-wide list did. Mock serving, the partner surface and
   this tenant lookup now share one resolver, so they cannot disagree about what a credential is.
-- **`GET /__sandbox/` names a revoked, expired or read-only refusal** as every other partner route does,
+- **`GET /__sandbox/` names a revoked or expired refusal** as every other partner route does,
   rather than answering the generic "present your key".
 - **A tenant directory that lost its `.mockifyr-tenant` marker is skipped where it is, not re-homed under another
   tenant (#485).** The marker is what tells a `--root-dir` load that this release named a tenant's directory. Without it,

@@ -1257,8 +1257,9 @@ decision now lives once, in Core's pure `SandboxCredentials`:
 - `Resolve` returns a key, an unknown credential, an invalid token or an expired token.
 
 All three places call it. A surface added later that takes a key either calls it or has no key to give.
-The partner surface's root route also stopped flattening a named refusal (revoked, expired, read-only)
-into the generic "present your key". Every other route already reported the specific one.
+The partner surface's root route also stopped flattening a named refusal (revoked or expired) into the
+generic "present your key". Every other route already reported the specific one. A read-only key is never
+refused there, because the root route is a `GET` and a read-only key may always read.
 
 **Validation.**
 - `SandboxOAuthWireTests` has eight new cases on a real host. One sweeps every `/__sandbox` route from

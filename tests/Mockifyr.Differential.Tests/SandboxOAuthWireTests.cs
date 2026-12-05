@@ -884,14 +884,20 @@ public sealed class SandboxOAuthWireTests
         var (id, secret) = await IssueKeyAsync(client, "acme");
         var token = await ObtainAsync(client, id, secret);
 
+        // Kestrel answers an over-limit body with 413 without draining it and closes the connection,
+        // so a second request on the same pooled connection fails to send for a reason that has
+        // nothing to do with the limit. Every refused request therefore gets a connection of its own:
+        // a fresh client, and Connection: close so no pool can hand that socket on.
         foreach (var (header, value) in new[] { ("X-Api-Key", secret), ("Authorization", "Bearer " + token) })
         {
+            using var refusedClient = Client(host);
             using var request = new HttpRequestMessage(HttpMethod.Post, "/echo")
             {
                 Content = new StringContent(new string('x', 500), Encoding.UTF8, "text/plain"),
             };
+            request.Headers.ConnectionClose = true;
             request.Headers.TryAddWithoutValidation(header, value);
-            using var response = await client.SendAsync(request);
+            using var response = await refusedClient.SendAsync(request);
             var body = await response.Content.ReadAsStringAsync();
             Assert.True(HttpStatusCode.RequestEntityTooLarge == response.StatusCode, $"{header}: {(int)response.StatusCode} {body}");
             Assert.Contains("tenant 'acme'", body, StringComparison.Ordinal);
