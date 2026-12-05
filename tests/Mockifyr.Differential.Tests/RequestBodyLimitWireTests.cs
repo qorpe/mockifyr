@@ -62,6 +62,9 @@ public sealed class RequestBodyLimitWireTests : IAsyncLifetime
         };
         if (tenant is not null) request.Headers.Add("X-Mockifyr-Tenant", tenant);
 
+        // A refusal of an undrained body closes the connection; Connection: close keeps any later
+        // request in the same test from being sent on it and failing for an unrelated reason.
+        request.Headers.ConnectionClose = true;
         using var response = await _client!.SendAsync(request);
         return (response.StatusCode, await response.Content.ReadAsStringAsync());
     }
@@ -116,7 +119,9 @@ public sealed class RequestBodyLimitWireTests : IAsyncLifetime
         content.Headers.ContentLength = null;
         content.Headers.Add("Content-Type", "text/plain");
 
-        using var response = await _client!.PostAsync("/echo", content);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/echo") { Content = content };
+        request.Headers.ConnectionClose = true;
+        using var response = await _client!.SendAsync(request);
 
         Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
     }

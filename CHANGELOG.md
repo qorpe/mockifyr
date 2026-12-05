@@ -19,6 +19,11 @@ semantic versioning as described in [VERSIONING.md](VERSIONING.md).
   `--oauth-token-path`, `--oauth-token-lifetime` and `--oauth-issuer`. Off by default. Not an authorization
   server: client credentials is the only grant. A key of a suspended tenant gets no token: the token
   endpoint refuses it with `invalid_client`, once the secret has proved possession.
+- **The partner surface `/__sandbox/*` takes a sandbox access token wherever it takes the key (#450).** A
+  token answers for its key's tenant, a revoked key's token says so, and a read-only key's token may only
+  read. An invalid or expired token is refused with RFC 6750's `invalid_token` in `WWW-Authenticate` and
+  the body, in the same words as on mock calls. Without `--sandbox-oauth` nothing changes: a JWT there is
+  an unknown key.
 - **An imported API's named examples are selectable scenario states (#449, Part 1).**
   `POST /__admin/openapi/import?scenarios=true` turns every named example of an operation's responses into a
   stub bound to one scenario (`&scenario=<name>`, else the document's `info.title`), in the state of the
@@ -57,6 +62,14 @@ semantic versioning as described in [VERSIONING.md](VERSIONING.md).
 
 ### Fixed
 
+- **A request carrying a sandbox access token is held to its key's tenant's body limit and CORS origin list
+  (#450).** Both (#349) pick a tenant before serving does. They compared a token against key hashes, found
+  nothing, and used the tenant header's tenant or the default one. A tenant held to 200 bytes could
+  therefore send more with a token than with its key. A tenant's own `--tenant-allow-origin` list did not
+  apply to its token's browser requests, and the host-wide list did. Mock serving, the partner surface and
+  this tenant lookup now share one resolver, so they cannot disagree about what a credential is.
+- **`GET /__sandbox/` names a revoked or expired refusal** as every other partner route does,
+  rather than answering the generic "present your key".
 - **A tenant directory that lost its `.mockifyr-tenant` marker is skipped where it is, not re-homed under another
   tenant (#485).** The marker is what tells a `--root-dir` load that this release named a tenant's directory. Without it,
   the name was read by the earlier release's rule and renamed for that reading, so `a/b` (written `mappings/a%2Fb/`) was

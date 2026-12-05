@@ -56,7 +56,7 @@ public static class SandboxEndpoints
                 // Named so a partner can see what they hold without guessing at routes.
                 surfaces = new[] { "requests", "messages", "resources", "environments" },
             })
-            : Unauthorized());
+            : Refused(context));
 
         // ---- reads ---------------------------------------------------------------------------
 
@@ -261,9 +261,21 @@ public static class SandboxEndpoints
             return null;
         }
 
-        var keys = context.RequestServices.GetRequiredService<IApiKeyStore>();
-        var key = keys.GetAll().FirstOrDefault(k => ApiKeyMaterial.Verify(presented, k.Salt, k.Hash));
-        if (key is null)
+        // A token from the client-credentials grant (#450, ADR 0016) stands in for its key here exactly
+        // as on mock calls: the decision is SandboxCredentials', which every surface taking a key shares.
+        var resolution = SandboxCredentials.Resolve(
+            presented,
+            context.RequestServices.GetRequiredService<IApiKeyStore>(),
+            context.RequestServices.GetService<SandboxTokenSigner>(),
+            context.RequestServices.GetService<SandboxOAuthOptions>(),
+            context.RequestServices.GetRequiredService<IClockResolver>().UtcNow);
+        if (resolution.Status is SandboxCredentialStatus.InvalidToken or SandboxCredentialStatus.ExpiredToken)
+        {
+            context.Items[RefusalKey] = new InvalidTokenResult(SandboxCredentials.TokenErrorDescription(resolution.Status));
+            return null;
+        }
+
+        if (resolution.Key is not { } key)
         {
             return null;
         }
@@ -302,18 +314,22 @@ public static class SandboxEndpoints
         HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
 
     /// <summary>The presented credential: <c>X-Api-Key</c> (any casing) or a Bearer token.</summary>
-    private static string? PresentedKey(HttpContext context)
-    {
-        if (context.Request.Headers.TryGetValue("X-Api-Key", out var header)
-            && header.FirstOrDefault() is { Length: > 0 } apiKey)
-        {
-            return apiKey;
-        }
+    private static string? PresentedKey(HttpContext context) => SandboxCredentials.Presented(
+        context.Request.Headers.TryGetValue("X-Api-Key", out var header) ? header.FirstOrDefault() : null,
+        context.Request.Headers.Authorization.FirstOrDefault());
 
-        var authorization = context.Request.Headers.Authorization.FirstOrDefault();
-        return authorization is not null && authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? authorization["Bearer ".Length..].Trim()
-            : null;
+    /// <summary>
+    /// RFC 6750 §3's refusal of a bearer token: <c>invalid_token</c> in <c>WWW-Authenticate</c> and in the
+    /// body, in the same words mock serving uses, because a client library reads both surfaces alike.
+    /// </summary>
+    private sealed class InvalidTokenResult(string description) : IResult
+    {
+        public Task ExecuteAsync(HttpContext httpContext)
+        {
+            httpContext.Response.Headers.WWWAuthenticate = $"Bearer error=\"invalid_token\", error_description=\"{description}\"";
+            return Results.Json(new { error = "invalid_token", error_description = description }, statusCode: StatusCodes.Status401Unauthorized)
+                .ExecuteAsync(httpContext);
+        }
     }
 
     /// <summary>Where a named refusal waits between resolution and the route that reports it.</summary>
