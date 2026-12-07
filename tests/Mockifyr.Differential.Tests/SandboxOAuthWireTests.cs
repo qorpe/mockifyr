@@ -700,6 +700,236 @@ public sealed class SandboxOAuthWireTests
         }
     }
 
+    // ---- the partner surface (#450, the deferred-edges row "access tokens on /__sandbox/*") ----------
+
+    private static async Task<(HttpStatusCode Status, string Body, HttpResponseMessage Response)> SurfaceAsync(
+        HttpClient client, string credential, string path = "/__sandbox/", HttpMethod? method = null, bool asApiKey = false)
+    {
+        var request = new HttpRequestMessage(method ?? HttpMethod.Get, path);
+        if (asApiKey)
+        {
+            request.Headers.Add("X-Api-Key", credential);
+        }
+        else
+        {
+            request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + credential);
+        }
+
+        var response = await client.SendAsync(request);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(), response);
+    }
+
+    private static void AssertInvalidToken(HttpStatusCode status, string body, HttpResponseMessage response, string description)
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, status);
+        Assert.Equal($"Bearer error=\"invalid_token\", error_description=\"{description}\"", response.Headers.WwwAuthenticate.ToString());
+        using var doc = JsonDocument.Parse(body);
+        Assert.Equal("invalid_token", doc.RootElement.GetProperty("error").GetString());
+        Assert.Equal(description, doc.RootElement.GetProperty("error_description").GetString());
+    }
+
+    [Fact]
+    public async Task On_the_partner_surface_a_token_answers_for_its_keys_tenant()
+    {
+        await using var host = await StartWithOAuthAsync();
+        using var client = Client(host);
+        var (id, secret) = await IssueKeyAsync(client, "acme");
+        var token = await ObtainAsync(client, id, secret);
+
+        var (status, body, _) = await SurfaceAsync(client, token);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("acme", JsonDocument.Parse(body).RootElement.GetProperty("tenant").GetString());
+    }
+
+    // The class: a route on the partner surface. Every one is swept from the host's own route table, so
+    // a route added tomorrow is held without anybody naming it: the token must open exactly what its key
+    // opens, route by route, and neither may be refused for who it is.
+    [Fact]
+    public async Task Every_partner_route_answers_a_token_exactly_as_it_answers_its_key()
+    {
+        await using var host = await StartWithOAuthAsync();
+        using var client = Client(host);
+        var (id, secret) = await IssueKeyAsync(client, "acme");
+        var token = await ObtainAsync(client, id, secret);
+
+        var routes = host.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
+            .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText?.StartsWith("/__sandbox", StringComparison.OrdinalIgnoreCase) == true)
+            .SelectMany(e => (e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods ?? ["GET"])
+                .Select(m => (Method: m, Path: System.Text.RegularExpressions.Regex.Replace(e.RoutePattern.RawText!, "\\{[^}]+\\}", "x"))))
+            .ToList();
+        Assert.True(routes.Count >= 14, $"expected the partner surface's routes, found {routes.Count}");
+
+        foreach (var (method, path) in routes)
+        {
+            var byKey = await SurfaceAsync(client, secret, path, new HttpMethod(method), asApiKey: true);
+            var byToken = await SurfaceAsync(client, token, path, new HttpMethod(method));
+            Assert.True(byKey.Status is not HttpStatusCode.Unauthorized and not HttpStatusCode.Forbidden, $"{method} {path} refused the key: {(int)byKey.Status}");
+            Assert.True(byKey.Status == byToken.Status, $"{method} {path}: key {(int)byKey.Status}, token {(int)byToken.Status} {byToken.Body}");
+        }
+    }
+
+    [Fact]
+    public async Task On_the_partner_surface_a_token_expires_on_the_tenants_clock()
+    {
+        await using var host = await StartWithOAuthAsync("--oauth-token-lifetime", "600");
+        using var client = Client(host);
+        var (id, secret) = await IssueKeyAsync(client, "acme");
+        using (await AdminAsync(client, HttpMethod.Put, "/__admin/clock", "acme", $$"""{"frozenAt":"{{Frozen}}"}"""))
+        {
+        }
+
+        var token = await ObtainAsync(client, id, secret);
+        using (await AdminAsync(client, HttpMethod.Put, "/__admin/clock", "acme", """{"frozenAt":"2027-01-01T00:09:59Z"}"""))
+        {
+            Assert.Equal(HttpStatusCode.OK, (await SurfaceAsync(client, token, "/__sandbox/requests")).Status);
+        }
+
+        using (await AdminAsync(client, HttpMethod.Put, "/__admin/clock", "acme", """{"frozenAt":"2027-01-01T00:10:00Z"}"""))
+        {
+            var (status, body, response) = await SurfaceAsync(client, token, "/__sandbox/requests");
+            AssertInvalidToken(status, body, response, "The access token has expired.");
+        }
+    }
+
+    [Fact]
+    public async Task On_the_partner_surface_a_token_this_host_did_not_sign_is_refused_and_told_nothing()
+    {
+        await using var host = await StartWithOAuthAsync();
+        using var client = Client(host);
+        var (id, secret) = await IssueKeyAsync(client, "acme");
+        await using var other = await StartWithOAuthAsync();
+        using var otherClient = Client(other);
+        var (otherId, otherSecret) = await IssueKeyAsync(otherClient, "acme");
+        var foreign = await ObtainAsync(otherClient, otherId, otherSecret);
+        var parts = (await ObtainAsync(client, id, secret)).Split('.');
+        var tampered = parts[0] + "." + B64(Encoding.UTF8.GetBytes(
+            Encoding.UTF8.GetString(FromB64(parts[1])).Replace("\"acme\"", "\"globex\"", StringComparison.Ordinal))) + "." + parts[2];
+
+        foreach (var token in new[] { foreign, tampered, "a.b.c", "x.y" })
+        {
+            foreach (var path in new[] { "/__sandbox/", "/__sandbox/requests" })
+            {
+                var (status, body, response) = await SurfaceAsync(client, token, path);
+                AssertInvalidToken(status, body, response, "The access token is not valid.");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task On_the_partner_surface_a_revoked_keys_token_says_revoked_and_a_read_only_keys_token_may_only_read()
+    {
+        await using var host = await StartWithOAuthAsync();
+        using var client = Client(host);
+        var (id, secret) = await IssueKeyAsync(client, "acme");
+        var token = await ObtainAsync(client, id, secret);
+        var (readerId, readerSecret) = await IssueKeyAsync(client, "acme", """{"name":"monitoring","scope":"read"}""");
+        var reader = await ObtainAsync(client, readerId, readerSecret);
+
+        Assert.Equal(HttpStatusCode.OK, (await SurfaceAsync(client, reader, "/__sandbox/requests")).Status);
+        var (readOnly, readOnlyBody, _) = await SurfaceAsync(client, reader, "/__sandbox/requests/reset", HttpMethod.Post);
+        Assert.Equal(HttpStatusCode.Forbidden, readOnly);
+        Assert.Contains("Sandbox.ReadOnly", readOnlyBody, StringComparison.Ordinal);
+
+        using (var revoked = await AdminAsync(client, HttpMethod.Delete, $"/__admin/apikeys/{id}", "acme"))
+        {
+            Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        }
+
+        foreach (var path in new[] { "/__sandbox/", "/__sandbox/requests" })
+        {
+            var (status, body, _) = await SurfaceAsync(client, token, path);
+            Assert.Equal(HttpStatusCode.Unauthorized, status);
+            Assert.Contains("Sandbox.KeyRevoked", body, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task On_the_partner_surface_a_token_naming_another_tenant_than_its_key_now_belongs_to_is_refused()
+    {
+        await using var host = await StartWithOAuthAsync();
+        using var client = Client(host);
+        var (id, secret) = await IssueKeyAsync(client, "acme");
+        var token = await ObtainAsync(client, id, secret);
+        var keys = host.Services.GetRequiredService<Mockifyr.Core.IApiKeyStore>();
+        keys.Put(keys.Get(id)! with { Tenant = new Mockifyr.Core.TenantId("globex") });
+
+        var (status, body, response) = await SurfaceAsync(client, token);
+
+        AssertInvalidToken(status, body, response, "The access token is not valid.");
+    }
+
+    [Fact]
+    public async Task Without_the_flag_a_jwt_on_the_partner_surface_is_an_unknown_key()
+    {
+        await using var host = await StartAsync();
+        using var client = Client(host);
+
+        var (status, body, response) = await SurfaceAsync(client, "eyJh.eyJh.c2ln");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, status);
+        Assert.Contains("Sandbox.Unauthorized", body, StringComparison.Ordinal);
+        Assert.Empty(response.Headers.WwwAuthenticate);
+    }
+
+    // The third place a presented credential is turned into a tenant: the request body limit (#349)
+    // resolves the tenant before serving does, and must reach the same tenant for a token as for its key.
+    [Fact]
+    public async Task A_tokens_request_is_held_to_its_tenants_body_limit_as_its_keys_is()
+    {
+        await using var host = await StartWithOAuthAsync("--max-request-body-bytes", "2000", "--tenant-max-request-body", "acme:200");
+        using var client = Client(host);
+        await SeedStubAsync(client, "acme", "POST", "/echo", "ok");
+        var (id, secret) = await IssueKeyAsync(client, "acme");
+        var token = await ObtainAsync(client, id, secret);
+
+        // Kestrel answers an over-limit body with 413 without draining it and closes the connection,
+        // so a second request on the same pooled connection fails to send for a reason that has
+        // nothing to do with the limit. Every refused request therefore gets a connection of its own:
+        // a fresh client, and Connection: close so no pool can hand that socket on.
+        foreach (var (header, value) in new[] { ("X-Api-Key", secret), ("Authorization", "Bearer " + token) })
+        {
+            using var refusedClient = Client(host);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/echo")
+            {
+                Content = new StringContent(new string('x', 500), Encoding.UTF8, "text/plain"),
+            };
+            request.Headers.ConnectionClose = true;
+            request.Headers.TryAddWithoutValidation(header, value);
+            using var response = await refusedClient.SendAsync(request);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.True(HttpStatusCode.RequestEntityTooLarge == response.StatusCode, $"{header}: {(int)response.StatusCode} {body}");
+            Assert.Contains("tenant 'acme'", body, StringComparison.Ordinal);
+        }
+    }
+
+    // The fourth: the per-tenant CORS allow list (#349) reads the tenant the same way, so a token's
+    // browser request must be judged against its key's tenant's list, never the host-wide one.
+    [Fact]
+    public async Task A_tokens_browser_request_is_judged_by_its_tenants_own_origin_list_as_its_keys_is()
+    {
+        await using var host = await StartWithOAuthAsync(
+            "--allow-origin", "https://app.example", "--tenant-allow-origin", "acme=https://acme.example");
+        using var client = Client(host);
+        await SeedStubAsync(client, "acme", "GET", "/whoami", "acme-answer");
+        var (id, secret) = await IssueKeyAsync(client, "acme");
+        var token = await ObtainAsync(client, id, secret);
+
+        foreach (var (header, value) in new[] { ("X-Api-Key", secret), ("Authorization", "Bearer " + token) })
+        {
+            foreach (var (origin, allowed) in new[] { ("https://acme.example", true), ("https://app.example", false) })
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "/whoami");
+                request.Headers.TryAddWithoutValidation(header, value);
+                request.Headers.Add("Origin", origin);
+                using var response = await client.SendAsync(request);
+                var echoed = response.Headers.TryGetValues("Access-Control-Allow-Origin", out var values) ? values.First() : null;
+                Assert.True((allowed ? origin : null) == echoed, $"{header}, {origin}: Access-Control-Allow-Origin was '{echoed}'");
+            }
+        }
+    }
+
     private static string B64(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private static byte[] FromB64(string text)
