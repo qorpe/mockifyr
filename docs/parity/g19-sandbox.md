@@ -1221,10 +1221,62 @@ spellings and three accepted ones are wire cases, and the prefix test turns thre
 **Not in this part** (each a row in `deferred-edges.md`):
 - a per-tenant mode in which static keys are refused;
 - `private_key_jwt`;
-- tokens on `/__sandbox/*`.
+- tokens on `/__sandbox/*`. This shipped later; see the next section.
 
 Scopes are carried, not enforced. A requested scope is echoed into the token and the response, and no
 stub or route reads it.
+
+### Tokens on the partner surface, and one resolver for every surface that takes a key
+
+The partner surface `/__sandbox/*` now takes an access token wherever it takes the key. A token answers
+for its key's tenant, and a revoked key's token says "revoked". A read-only key's token may only read. An
+invalid or expired token gets RFC 6750's answer, in mock serving's exact words:
+- status 401;
+- `WWW-Authenticate: Bearer error="invalid_token", error_description="…"`;
+- the same JSON body.
+
+A client library therefore meets one refusal on both surfaces. Without `--sandbox-oauth`, a JWT is still
+an unknown key there, as before.
+
+**The class was larger than the row.** Three places turned a presented credential into a key, each with
+its own copy of the decision:
+- mock serving;
+- the partner surface;
+- the host's tenant lookup ahead of serving (#349). Both the request body limit and the per-tenant CORS
+  origin list use it.
+
+Part 1 taught only the first copy about tokens. On the other two, a token compared against key hashes
+and matched nothing. The partner surface refused it as an unknown key. The tenant lookup fell through
+to the tenant header, or to the default tenant, rather than its key's tenant. That had two effects:
+- a partner held to 200 bytes could send 500 bytes with a token, though the same request with the key
+  was refused;
+- a tenant's own `--tenant-allow-origin` list did not apply to its token's browser requests, and the
+  host-wide list did. The
+decision now lives once, in Core's pure `SandboxCredentials`:
+- `Presented` reads `X-Api-Key` first, then a Bearer value;
+- `Resolve` returns a key, an unknown credential, an invalid token or an expired token.
+
+All three places call it. A surface added later that takes a key either calls it or has no key to give.
+The partner surface's root route also stopped flattening a named refusal (revoked or expired) into the
+generic "present your key". Every other route already reported the specific one. A read-only key is never
+refused there, because the root route is a `GET` and a read-only key may always read.
+
+**Validation.**
+- `SandboxOAuthWireTests` has eight new cases on a real host. One sweeps every `/__sandbox` route from
+  the host's own route table and requires the token's status to equal the key's on each route, so a
+  route added later is held without anybody naming it. The others cover:
+  - expiry on a frozen tenant clock;
+  - another host's token, a tampered one and malformed ones;
+  - a revoked key and a read-only key;
+  - a key moved to another tenant;
+  - the unconfigured host;
+  - the body limit reached through a token and through the key;
+  - the CORS origin list reached through a token and through the key.
+
+  With the partner surface and the tenant lookup put back to their own code, all eight go red.
+- `SandboxCredentialsTests` holds the pure rules. **Stryker: 100 %** (27 of 27) on `SandboxCredentials.cs`.
+  Its first run left four survivors, all argument guards. Three are now tested by name. The fourth was
+  redundant, because `SandboxTokenSigner.Validate` refuses a null option itself, so it was removed.
 
 ## Why a call did not match, told to the caller (#457)
 

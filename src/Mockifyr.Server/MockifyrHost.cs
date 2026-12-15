@@ -161,17 +161,20 @@ public static class MockifyrHost
         var sandbox = context.RequestServices.GetService<SandboxAuthOptions>();
         if (sandbox is { Enabled: true })
         {
-            var presented = context.Request.Headers.TryGetValue("X-Api-Key", out var header)
-                && header.FirstOrDefault() is { Length: > 0 } apiKey
-                    ? apiKey
-                    : context.Request.Headers.Authorization.FirstOrDefault() is { } authorization
-                      && authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-                        ? authorization["Bearer ".Length..].Trim()
-                        : null;
+            // The same resolver serving uses (#450), so a token reaches its key's tenant here too. A token
+            // that does not resolve falls through to the chain below; serving then refuses it with 401.
+            var presented = SandboxCredentials.Presented(
+                context.Request.Headers.TryGetValue("X-Api-Key", out var header) ? header.FirstOrDefault() : null,
+                context.Request.Headers.Authorization.FirstOrDefault());
 
             if (presented is not null
-                && context.RequestServices.GetRequiredService<IApiKeyStore>().GetAll()
-                    .FirstOrDefault(k => ApiKeyMaterial.Verify(presented, k.Salt, k.Hash)) is { } key)
+                && SandboxCredentials.Resolve(
+                        presented,
+                        context.RequestServices.GetRequiredService<IApiKeyStore>(),
+                        context.RequestServices.GetService<SandboxTokenSigner>(),
+                        context.RequestServices.GetService<SandboxOAuthOptions>(),
+                        context.RequestServices.GetRequiredService<IClockResolver>().UtcNow)
+                    .Key is { } key)
             {
                 return key.Tenant;
             }

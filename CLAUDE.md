@@ -322,8 +322,8 @@ and integer division rounded the wrong way for negatives.
 The **deferred-edge register**, `docs/parity/deferred-edges.md`, is the single answer to "is anything
 open?", with a verdict per item (out of scope / tracked / accepted). The per-group parity files still
 hold the narrative, but they record deferrals as of the group that wrote them, so they are not a count.
-Its Tracked section currently holds **seven** rows: OpenAPI `callbacks`/`webhooks` on import (#449 Part 2), the
-website limitations page ADR 0017 owes (#462), four left by the client-credentials grant's first part (#450), and
+Its Tracked section currently holds **six** rows: OpenAPI `callbacks`/`webhooks` on import (#449 Part 2), the
+website limitations page ADR 0017 owes (#462), three left by the client-credentials grant (#450), and
 journal masking's reach into a request's parsed cookies (#487, found while fixing #482). The entry before them — startup reload of a non-default tenant's
 stubs on `--root-dir` (#467, a subdirectory the file provider wrote is read as its tenant) — is fixed; before it
 resource embedding (#378) shipped, and change-feed reload for environments and sandbox resources (#279) did in 1.5.0, where testing
@@ -491,7 +491,10 @@ alternatives had never been exercised.
 developer platforms give their integrators. **#450 Part 1** narrows ADR 0011's "no OAuth server" to a
 simulated client-credentials grant (ADR 0016). `--sandbox-oauth` lets a sandbox key obtain an RS256
 bearer token that acts as the key on mock calls, expires on the tenant's clock, and is verified by a
-fixed header allow-list. Its RFC errors are the ones a client library meets in production. A per-tenant
-OAuth-only mode, `private_key_jwt` and tokens on `/__sandbox` are tracked in the register.
+fixed header allow-list. Its RFC errors are the ones a client library meets in production. A token is
+accepted on the partner surface `/__sandbox/*` too, and is held to its key's tenant's body limit and CORS list: one resolver,
+`SandboxCredentials`, now turns a presented credential into a key for every surface that takes one, after the
+partner surface and the host's tenant lookup were found still reading a token as an unknown key. A per-tenant
+OAuth-only mode and `private_key_jwt` are tracked in the register.
 
 Builds clean (0 warnings); 1700+ tests green across the four suites.

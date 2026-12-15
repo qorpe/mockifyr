@@ -59,6 +59,9 @@ What it is not (stated in the docs, binding):
 - `/__admin/*` still ignores sandbox credentials, tokens included. ADR 0011's invariant ("a sandbox key
   never grants admin access") holds, and a wire test asserts it for a token.
 - `/__sandbox/*`, the partner surface, still takes the static key only in this first part.
+  **Done 2026-12-04 (#450):** the partner surface takes a token wherever it takes the key, through
+  `SandboxCredentials`, the one resolver every surface that accepts a key now shares. The rules above
+  apply unchanged.
 - These are later parts of #450, each recorded in `docs/parity/deferred-edges.md`:
   - a per-tenant mode in which static keys are refused and only tokens are accepted;
   - `private_key_jwt` client authentication;

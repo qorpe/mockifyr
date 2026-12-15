@@ -37,12 +37,13 @@ Each of these was driven through the oracle. It rejects them, so building them w
 | Journal masking does not reach a request's parsed cookies: `--mask-headers Cookie` masks the header while the cookie values stay stored, and a near miss on a cookie matcher reports the raw value as `actual` | [#487](https://github.com/qorpe/mockifyr/issues/487) | Mask nothing a stub matches on by cookie; `GET /__admin/requests/{id}` does not project cookies, but the explanatory 404 and the near-miss routes read them |
 | A per-tenant OAuth-only mode: static `mfk_` keys refused for a tenant configured for tokens | [#450](https://github.com/qorpe/mockifyr/issues/450) | With `--sandbox-oauth` a tenant's mocks accept both a token and the static key; the grant is host-wide (ADR 0016) |
 | `private_key_jwt` client authentication on the token endpoint | [#450](https://github.com/qorpe/mockifyr/issues/450) | `client_secret_basic` and `client_secret_post` only |
-| Access tokens on the partner surface `/__sandbox/*` | [#450](https://github.com/qorpe/mockifyr/issues/450) | The surface takes the static key; a token there is refused as an unknown key |
-| The docs website's guide page for the client-credentials grant (CLAUDE.md §3b) | [#450](https://github.com/qorpe/mockifyr/issues/450) | README's flag rows, ADR 0016 and `g19-sandbox.md` document it; `mockifyr.qorpe.com` does not yet |
+| The docs website's guide page for the client-credentials grant, tokens on the partner surface included (CLAUDE.md §3b) | [#450](https://github.com/qorpe/mockifyr/issues/450) | README's flag rows, ADR 0016 and `g19-sandbox.md` document it; `mockifyr.qorpe.com` does not yet |
 | Website limitations page for ADR 0017: no WSDL import and no ISO 20022 validation for now, ISO 8583 out of scope | [#462](https://github.com/qorpe/mockifyr/issues/462) | The owner's decision requires the limitations page on `mockifyr.qorpe.com` to say so plainly; it does not yet. The text it needs is the Decision section of [ADR 0017](../decisions/0017-xml-service-descriptions-out-of-scope.md). The row leaves when the `qorpe/mockifyr.qorpe.com` change that adds it merges |
 | An OpenAPI document's `callbacks` / `webhooks` become `webhook` post-serve actions on import (`?callbacks=true`) | [#449](https://github.com/qorpe/mockifyr/issues/449) (Part 2; Part 1, named examples as scenario states, shipped) | A `webhook` post-serve action written by hand on the imported stub |
 
-Four entries left this section by shipping: **startup reload of a non-default tenant's stubs on
+Five entries left this section by shipping: **access tokens on the partner surface `/__sandbox/*`**
+([#450](https://github.com/qorpe/mockifyr/issues/450) — a token answers there exactly as its key does, through
+the one resolver every surface that takes a key shares, see `g19-sandbox.md`), **startup reload of a non-default tenant's stubs on
 `--root-dir`** ([#467](https://github.com/qorpe/mockifyr/issues/467) — a subdirectory the file provider wrote is
 read as its tenant, anything else is skipped, see `g16-persistence.md`), **resource embedding**
 ([#378](https://github.com/qorpe/mockifyr/issues/378) — `?_expand=customer`, see `g19-sandbox.md`),
