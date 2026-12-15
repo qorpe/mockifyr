@@ -141,6 +141,10 @@ semantic versioning as described in [VERSIONING.md](VERSIONING.md).
   `^1.2.1`, so the demo's `package.json` carries an exact `pnpm.overrides` entry. pptxgenjs declares the package but
   never loads it (its only call site is commented out), and the regenerated deck is unchanged. Demo tooling only:
   nothing of it ships in the server or the image.
+- **`Microsoft.Bcl.Cryptography`** lifted from 10.0.2 to 10.0.16 past GHSA-jhxf-6qff-p2jg (high), by a transitive pin in
+  `Directory.Packages.props` (#498). It reaches the server through `Microsoft.IdentityModel.Tokens` (the OIDC edge), so
+  it ships, and NuGetAudit had turned the advisory into a restore error on every build. `System.Text.Json`, named by the
+  same advisory, is not a package here: net10.0 takes it from the shared framework.
 - **`System.Security.Cryptography.Pkcs`** lifted to 10.0.13 past GHSA-846f-f764-76mx (high) and
   GHSA-2fmv-rv2c-59x7 (moderate). It reaches the server transitively through MimeKit, so it ships.
 - **The image's OS packages are upgraded at build time**, so a fix Ubuntu has published reaches the
