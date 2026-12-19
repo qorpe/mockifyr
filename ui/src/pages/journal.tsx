@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-table'
 import { ArrowUpDown, CheckCircle2, ChevronLeft, ChevronRight, Clock, MessageSquareText, RefreshCw, Rows2, Rows3, Trash2, XCircle } from 'lucide-react'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
+import { byTime } from '@/lib/time-order'
 import { useUi } from '@/components/providers'
 import { fetchJournal, resetJournal, type JournalEntry } from '@/lib/api'
 import { MethodChip } from '@/components/ui/badges'
@@ -114,7 +115,8 @@ export function JournalPage() {
     },
     {
       // Full date-time first; the compact relative time trails it so at-a-glance recency stays.
-      accessorKey: 'loggedDate', header: () => t('journal.when'),
+      // Ordered as instants, not as text: the host trims trailing zeros from its ticks (#500).
+      accessorKey: 'loggedDate', sortingFn: byTime, header: () => t('journal.when'),
       cell: ({ getValue }) => {
         const iso = getValue<string | null>()
         return (

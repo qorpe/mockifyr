@@ -1,6 +1,7 @@
 import { getBearer } from '@/lib/oidc'
 import { TENANT_HEADER } from '@/lib/tenants'
 import type { EnvironmentKey } from '@/lib/environments'
+import { newestFirst } from '@/lib/time-order'
 
 // A stub row as the dashboard needs it — a flat projection of a mapping.
 export type Protocol = 'http' | 'grpc' | 'graphql' | 'websocket'
@@ -627,6 +628,7 @@ export interface JournalDetail {
 // thousands of serve events; handing all of them to the client-side table (which builds a full row
 // model for sorting/filtering on every render and poll) blocks the main thread and freezes the tab.
 // Cap to the most recent slice so the grid stays responsive, and report the true total separately.
+// "Most recent" is decided by each entry's own time, never by the API's order (#500): see time-order.
 const JOURNAL_CAP = 500
 
 /** Loads the tenant's request journal (GET /__admin/requests), with a sample fallback when no host. */
@@ -636,11 +638,11 @@ export async function fetchJournal(tenant: string, unmatchedOnly: boolean): Prom
     if (!res.ok) throw new Error(String(res.status))
     const body = (await res.json()) as { requests?: JournalEntry[] }
     const all = body.requests ?? []
-    return { entries: all.slice(0, JOURNAL_CAP), total: all.length, mock: false }
+    return { entries: newestFirst(all, JOURNAL_CAP), total: all.length, mock: false }
   } catch {
     const all = sampleJournal(tenant)
     const filtered = unmatchedOnly ? all.filter((e) => !e.wasMatched) : all
-    return { entries: filtered.slice(0, JOURNAL_CAP), total: filtered.length, mock: true }
+    return { entries: newestFirst(filtered, JOURNAL_CAP), total: filtered.length, mock: true }
   }
 }
 
