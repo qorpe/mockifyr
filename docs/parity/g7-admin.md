@@ -93,7 +93,10 @@ order, which for the in-memory store is **oldest first**. The reference engine l
 `['/o/3', '/o/2', '/o/1']` with `meta.total = 3` (checked by hand on 2026-12-19; no differential test pins
 the order on either side). The order was left as it is on purpose — changing an admin API's order is a
 contract change, owner's call — and the dashboard no longer depends on it: it orders by each entry's
-`loggedDate` before it caps the list (`ui/src/lib/time-order.ts`). Times are written as ticks with
+`loggedDate` before it caps the list (`ui/src/lib/time-order.ts`). The proof runs through the screen's own
+loader, `fetchJournal`, against a stubbed host that lists 600 entries oldest first
+(`ui/tests/fetch-journal.test.ts`), so cutting the list anywhere other than after ordering goes red under
+`pnpm test`, not only in a browser. Times are written as ticks with
 trailing zeros trimmed (`…01.633502+00:00` beside `…01.6235011+00:00`), so a consumer must compare them
 as instants, never as text.
 

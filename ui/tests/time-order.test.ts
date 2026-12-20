@@ -147,9 +147,17 @@ test('every time column in a sortable table sorts with byTime', async () => {
   let columns = 0
   for (const f of files) {
     const src = await readFile(f, 'utf8')
-    for (const m of src.matchAll(/accessorKey:\s*'([^']+)'([^\n]*)/g)) {
+    // Every spelling of a column's key: `accessorKey: 'x'`, an `id: 'x'` beside an `accessorFn`, and
+    // `columnHelper.accessor('x', …)`, in any of the three quote styles. An `id:` that is not a
+    // column (a tab, a channel) is read too; none of them names a time, and one that did would be
+    // flagged rather than missed. A sorting state (`{ id: 'x', desc: true }`) only names a column
+    // defined elsewhere, and that definition is the one checked.
+    for (const m of src.matchAll(/(?:\baccessorKey|\bid)\s*:\s*(['"`])([^'"`\n]+)\1([^\n]*)|\.accessor\(\s*(['"`])([^'"`\n]+)\4([^\n]*)/g)) {
+      const key = m[2] ?? m[5]
+      const rest = m[3] ?? m[6]
+      if (m[2] !== undefined && /^\s*,\s*desc\s*:/.test(rest)) continue
       columns++
-      if (timeKey.test(m[1]) && !/sortingFn:\s*byTime\b/.test(m[2])) offenders.push(`${f.slice(root.length)}: ${m[1]}`)
+      if (timeKey.test(key) && !/sortingFn:\s*byTime\b/.test(rest)) offenders.push(`${f.slice(root.length)}: ${key}`)
     }
   }
   assert.ok(columns > 0, 'the sweep read no column definitions, so it proves nothing')
