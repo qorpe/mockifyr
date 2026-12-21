@@ -16,13 +16,13 @@
     <!-- JSON Schema validation for matchesJsonSchema (G1h). json-everything's JsonSchema.Net is the
          MIT-licensed .NET validator with Draft 6/7/2019-09/2020-12 support. Used only inside
          Mockifyr.Matching. -->
-    <PackageVersion Include="JsonSchema.Net" Version="9.7.0" />
+    <PackageVersion Include="JsonSchema.Net" Version="9.7.3" />
     <!-- GraphQL query normalization for the GraphQL matcher (G14). GraphQL-Parser is graphql-dotnet's
          lexer/parser/printer; used only inside Mockifyr.Matching. -->
     <PackageVersion Include="GraphQL-Parser" Version="9.5.1" />
     <!-- Response templating (G2b). Handlebars.Net mirrors WireMock's jknack Handlebars engine.
          Used only inside Mockifyr.Templating. -->
-    <PackageVersion Include="Handlebars.Net" Version="2.4.3" />
+    <PackageVersion Include="Handlebars.Net" Version="2.5.0" />
     <!-- Fake-data generation for the Faker/random helper (G15). Bogus is the .NET counterpart of the
          Datafaker library WireMock's faker extension uses. Used only inside Mockifyr.Templating. -->
     <PackageVersion Include="Bogus" Version="35.6.5" />
@@ -32,12 +32,12 @@
     <!-- The broker channel (ADR 0013). Apache-2.0, and referenced only by Mockifyr.Facade.Broker so a
          host that configures no broker still never loads it. -->
     <PackageVersion Include="Confluent.Kafka" Version="2.16.0" />
-    <PackageVersion Include="RabbitMQ.Client" Version="7.2.2" />
+    <PackageVersion Include="RabbitMQ.Client" Version="7.3.1" />
     <!-- gRPC facade (G13). Google.Protobuf drives generic protobuf <-> JSON via the descriptor;
          Grpc.AspNetCore hosts the gRPC endpoint. Used only inside Mockifyr.Facade.Grpc. -->
-    <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
+    <PackageVersion Include="Google.Protobuf" Version="3.37.1" />
     <PackageVersion Include="Grpc.AspNetCore" Version="2.80.0" />
-    <PackageVersion Include="Grpc.Tools" Version="2.85.0" />
+    <PackageVersion Include="Grpc.Tools" Version="2.86.0" />
     <!-- SMTP capture facade (G18b, ADR 0009). MimeKit parses the DATA payload into a MessageEnvelope;
          MIT-licensed, used only inside Mockifyr.Facade.Smtp — Core never sees MIME. -->
     <PackageVersion Include="MimeKit" Version="4.18.2" />
@@ -51,23 +51,23 @@
     <PackageVersion Include="MailKit" Version="4.18.2" />
     <!-- Official Twilio SDK for the G18d self-test: the SDK must accept our provider-profile responses.
          Tests only — the shipped profile emulates the wire format without any Twilio dependency. -->
-    <PackageVersion Include="Twilio" Version="8.2.0" />
+    <PackageVersion Include="Twilio" Version="8.3.1" />
     <!-- Embedded persistence provider (G16b). LiteDB is a single-file .NET document store; used only
          inside Mockifyr.Server behind the IStubPersistence seam. -->
     <PackageVersion Include="LiteDB" Version="5.0.21" />
     <!-- SQL persistence provider (G16c). Npgsql is the .NET PostgreSQL driver; used only inside
          Mockifyr.Server behind the IStubPersistence seam. -->
-    <PackageVersion Include="Npgsql" Version="10.0.3" />
+    <PackageVersion Include="Npgsql" Version="10.0.4" />
     <!-- Key-value persistence provider (G16d). StackExchange.Redis is the .NET Redis client; used only
          inside Mockifyr.Server behind the IStubPersistence seam. -->
-    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
   </ItemGroup>
 
   <ItemGroup Label="Testing / harness">
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <!-- OIDC bearer validation at the host edge (#251): discovery + JWKS, no auth in Core. -->
-    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
-    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
+    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
     <!-- Transitive pin, not a reference (#498): Microsoft.IdentityModel.Tokens 8.23.0 pulls
          Microsoft.Bcl.Cryptography 10.0.2, which carries GHSA-jhxf-6qff-p2jg (high), vulnerable through
          10.0.15 and fixed in 10.0.16. It ships — the OIDC edge is inside the server — and NuGetAudit turns
@@ -77,11 +77,11 @@
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <!-- FakeTimeProvider: lets the key-rotation tests advance time instead of sleeping (#250). -->
-    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <!-- Differential harness: runs the real Java WireMock oracle in a container. -->
-    <PackageVersion Include="Testcontainers" Version="4.16.0" />
+    <PackageVersion Include="Testcontainers" Version="4.17.0" />
     <!-- Transitive pin, not a reference: Testcontainers 4.13.0 pulls SSH.NET 2025.1.0, which carries
          GHSA-q939-rpr3-3284 (an SCP recursive download can write outside the target directory when the
          server chooses the filenames). Nothing here uses SCP and the package never ships — it reaches
@@ -90,15 +90,15 @@
          2026.0.0 or later itself. -->
     <PackageVersion Include="SSH.NET" Version="2026.0.0" />
     <!-- In-memory test host for the admin HTTP facade differential (G7b). -->
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <!-- Real PostgreSQL container for the persistence differential (G16c). -->
-    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.16.0" />
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <!-- Real Redis container for the persistence differential (G16d). -->
-    <PackageVersion Include="Testcontainers.Redis" Version="4.16.0" />
+    <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
     <!-- The broker channel's integration harness (ADR 0013): a real Kafka, driven by the official
          client, because a mock broker proving a mock works would prove nothing. -->
-    <PackageVersion Include="Testcontainers.Kafka" Version="4.16.0" />
-    <PackageVersion Include="Testcontainers.RabbitMq" Version="4.16.0" />
+    <PackageVersion Include="Testcontainers.Kafka" Version="4.17.0" />
+    <PackageVersion Include="Testcontainers.RabbitMq" Version="4.17.0" />
     <!-- gRPC client to drive the G13 differential against both sides. -->
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
 
@@ -106,10 +106,10 @@
          endpoint is opt-in behind a flag. Prometheus's ASP.NET exporter is still pre-release
          upstream — pinned deliberately and isolated in Mockifyr.Server, so nothing in the engine
          or the facades depends on it. -->
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.18.0-beta.1" />
   </ItemGroup>
 
