@@ -213,6 +213,12 @@ jobs:
         # errors it had been silent about showed up the moment the build ran for real.
         run: pnpm typecheck
 
+      - name: Unit (pure dashboard logic)
+        # Node's own runner, no framework: the dashboard's pure rules (ui/tests/), such as which
+        # journal entries survive the cap (#500). A rule that only a browser check proved once
+        # would be free to regress silently.
+        run: pnpm test
+
       - name: Build (type-check + bundle)
         run: pnpm build
 

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
+import { byTime } from '@/lib/time-order'
 import { useUi } from '@/components/providers'
 import {
   type CapturedMessage, defaultBehaviors, deleteMessage, fetchMessageBehaviors, fetchMessageRaw, fetchMessages,
@@ -138,7 +139,8 @@ export function MessagesPage() {
       cell: ({ getValue }) => <span className="font-mono text-[12px] text-muted-foreground">{getValue<string>() || '—'}</span>,
     },
     {
-      accessorKey: 'receivedAt', header: () => t('messages.received'),
+      // Ordered as instants, not as text: the host trims trailing zeros from its ticks (#500).
+      accessorKey: 'receivedAt', sortingFn: byTime, header: () => t('messages.received'),
       cell: ({ getValue }) => {
         const iso = getValue<string>()
         return (

@@ -87,6 +87,19 @@ unit test the oracle cannot express. Stryker on the journal store: **100 %** (9/
 Default change note: before #220 the journal was unbounded — a long-running host accumulated every
 request (and its Authorization headers) forever; 1000 mirrors `--message-limit`.
 
+**List order — a finding, not changed (#500).** `GET /__admin/requests` lists the journal in the store's
+order, which for the in-memory store is **oldest first**. The reference engine lists **newest first**:
+`wiremock/wiremock:3.10.0`, three requests `/o/1`, `/o/2`, `/o/3`, answers
+`['/o/3', '/o/2', '/o/1']` with `meta.total = 3` (checked by hand on 2026-12-19; no differential test pins
+the order on either side). The order was left as it is on purpose — changing an admin API's order is a
+contract change, owner's call — and the dashboard no longer depends on it: it orders by each entry's
+`loggedDate` before it caps the list (`ui/src/lib/time-order.ts`). The proof runs through the screen's own
+loader, `fetchJournal`, against a stubbed host that lists 600 entries oldest first
+(`ui/tests/fetch-journal.test.ts`), so cutting the list anywhere other than after ordering goes red under
+`pnpm test`, not only in a browser. Times are written as ticks with
+trailing zeros trimmed (`…01.633502+00:00` beside `…01.6235011+00:00`), so a consumer must compare them
+as instants, never as text.
+
 
 ## Journal masking (#227, post-G hardening)
 

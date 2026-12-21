@@ -57,6 +57,13 @@ semantic versioning as described in [VERSIONING.md](VERSIONING.md).
 
 ### Fixed
 
+- **The dashboard's Requests screen shows the newest 500 requests, not the oldest 500 (#500).** The screen
+  caps the journal at 500 rows, and it kept the head of `GET /__admin/requests`, which lists oldest first: past
+  500 requests nothing new appeared, though the count kept rising, and the dashboard's recent-requests panel
+  showed the oldest eight. The cap is now applied after ordering by each entry's own time, newest first, on the
+  unmatched filter and the sample data too. Also fixed: the time columns of the Requests and Messages tables
+  sorted their timestamps as text, so two requests in the same second could be listed in the wrong order. The
+  admin API and its order are unchanged.
 - **A tenant directory that lost its `.mockifyr-tenant` marker is skipped where it is, not re-homed under another
   tenant (#485).** The marker is what tells a `--root-dir` load that this release named a tenant's directory. Without it,
   the name was read by the earlier release's rule and renamed for that reading, so `a/b` (written `mappings/a%2Fb/`) was

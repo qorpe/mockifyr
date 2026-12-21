@@ -465,6 +465,16 @@ is now end-to-end: engine + platform + dashboard.
   (`http-view` shared components) with copy-body / copy-as-curl and a body Beautify. The request runs
   the full serving pipeline — environments resolve, scenarios advance, and it lands in the journal.
   No server change; verified in-browser (matched 200, unmatched 404, network error, reopen-resets).
+- [x] **The Requests screen keeps the newest 500, not the oldest** (#500, reported in #478) — the
+  dashboard caps the journal at 500 rows (#83), and it cut the admin API's list from its head; that list
+  is oldest first, so from request 501 on nothing new reached the screen, and the dashboard's "recent
+  requests" panel showed the eight OLDEST. The cut now follows an order by each entry's own time, newest
+  first (`ui/src/lib/time-order.ts`), whatever order the API uses; `GET /__admin/requests` is unchanged.
+  Driving it found a second ordering defect: the time columns of the Requests and Messages tables sorted
+  as text, and the host trims trailing zeros from its ticks, so `…01.633502` sorted before `…01.6235011`.
+  Both columns sort as instants now, and a source sweep fails any new time column that does not. The
+  rule is held by `pnpm test` (Node's own runner, no new dependency, run in CI) and was verified
+  in-browser against a live host with 620 requests, red with the old cut put back.
 
 ## G17 — Environments (post-UI)
 
