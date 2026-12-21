@@ -78,19 +78,9 @@ public static class MockServingEndpoints
         string Title, int Status, string Detail, Guid? RequestId, string? NearMisses, IReadOnlyList<ConsumerNearMiss> Closest);
 
     /// <summary>The presented sandbox credential: <c>X-Api-Key</c> (any casing) or a Bearer token.</summary>
-    private static string? PresentedApiKey(HttpContext context)
-    {
-        if (context.Request.Headers.TryGetValue("X-Api-Key", out var header) &&
-            header.FirstOrDefault() is { Length: > 0 } apiKey)
-        {
-            return apiKey;
-        }
-
-        var authorization = context.Request.Headers.Authorization.FirstOrDefault();
-        return authorization is not null && authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
-            ? authorization["Bearer ".Length..].Trim()
-            : null;
-    }
+    private static string? PresentedApiKey(HttpContext context) => SandboxCredentials.Presented(
+        context.Request.Headers.TryGetValue("X-Api-Key", out var header) ? header.FirstOrDefault() : null,
+        context.Request.Headers.Authorization.FirstOrDefault());
 
     /// <summary>Where the key id waits so the usage record made at the end knows whose request this was.</summary>
     private const string UsageKeyItem = "mockifyr.usage.key";
@@ -155,42 +145,30 @@ public static class MockServingEndpoints
         var sandbox = context.RequestServices.GetRequiredService<SandboxAuthOptions>();
         if (sandbox.Enabled && PresentedApiKey(context) is { } presented)
         {
-            var keys = context.RequestServices.GetRequiredService<IApiKeyStore>();
-            ApiKey? key;
-
             // An access token from the client-credentials grant (#450, ADR 0016) stands in for the key it
             // was issued to: once its signature and its tenant's clock pass, the request is that key's,
             // so expiry, revocation, read-only and the quota below hold for a token exactly as for the
-            // key. A dot cannot occur in a key, so the two are never confused.
-            if (context.RequestServices.GetService<SandboxTokenSigner>() is { } signer
-                && SandboxTokenSigner.LooksLikeToken(presented))
+            // key. The decision is SandboxCredentials', shared with every surface that takes a key.
+            var resolution = SandboxCredentials.Resolve(
+                presented,
+                context.RequestServices.GetRequiredService<IApiKeyStore>(),
+                context.RequestServices.GetService<SandboxTokenSigner>(),
+                context.RequestServices.GetService<SandboxOAuthOptions>(),
+                context.RequestServices.GetRequiredService<IClockResolver>().UtcNow);
+            if (resolution.Status is SandboxCredentialStatus.InvalidToken or SandboxCredentialStatus.ExpiredToken)
             {
-                var verdict = signer.Validate(
-                    presented,
-                    context.RequestServices.GetRequiredService<IClockResolver>().UtcNow,
-                    context.RequestServices.GetRequiredService<SandboxOAuthOptions>());
-                key = verdict.KeyId is { } keyId ? keys.Get(keyId) : null;
-                if (verdict.Status is not SandboxTokenStatus.Valid || key is null || key.Tenant != verdict.Tenant)
-                {
-                    // RFC 6750 §3: the error travels in WWW-Authenticate and the body. "Expired" is said
-                    // only of a token this host signed, so it tells a stranger nothing.
-                    var description = verdict.Status == SandboxTokenStatus.Expired && key is not null && key.Tenant == verdict.Tenant
-                        ? "The access token has expired."
-                        : "The access token is not valid.";
-                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    context.Response.Headers.WWWAuthenticate =
-                        $"Bearer error=\"invalid_token\", error_description=\"{description}\"";
-                    context.Response.ContentType = "application/json";
-                    await context.Response.WriteAsync(
-                        $$"""{"error":"invalid_token","error_description":"{{description}}"}""");
-                    return TenantId.Default;
-                }
-            }
-            else
-            {
-                key = keys.GetAll().FirstOrDefault(k => ApiKeyMaterial.Verify(presented, k.Salt, k.Hash));
+                // RFC 6750 §3: the error travels in WWW-Authenticate and the body.
+                var description = SandboxCredentials.TokenErrorDescription(resolution.Status);
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.Headers.WWWAuthenticate =
+                    $"Bearer error=\"invalid_token\", error_description=\"{description}\"";
+                context.Response.ContentType = "application/json";
+                await context.Response.WriteAsync(
+                    $$"""{"error":"invalid_token","error_description":"{{description}}"}""");
+                return TenantId.Default;
             }
 
+            var key = resolution.Key;
             if (key is null)
             {
                 // An unknown token is told nothing: anything more would answer whether a guess was a
